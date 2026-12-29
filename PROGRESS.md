@@ -6,7 +6,7 @@ This file is the shared memory for whoever works on Starwalk, whichever assistan
 An app that draws walks as stars, in two forms: a web app for the Home Screen (`web/`), which the owner tries first, and a native iPhone app (SwiftUI, iOS 26 and later), which waits until they can install it. The name is constellation plus walking. The owner's idea came from wanting to see the day's steps as a map of where they went; it is also their first try at a real iPhone app.
 
 ## Current state
-- **Web app**: `v0.2.0`, at https://pranjalparashar1.github.io/starwalk/. Not yet tried on an iPhone.
+- **Web app**: `v0.3.0`, at https://pranjalparashar1.github.io/starwalk/. Not yet tried on an iPhone.
 - **iPhone app**: `v0.1.0`, the first prototype. Not yet tried on an iPhone. In the simulator its map came out black; a fix is in, not yet seen working. It doesn't have the owner's looks of 2026-12-29 yet (see below).
 - **Repo**: `https://github.com/pranjalparashar1/starwalk`, public. **No real location may ever be in it**, nor in tests, pictures or pull requests: walks show where the owner lives. Use the made-up city, or the simulator in Paris.
 - **The owner's choices** (2026-12-29, from the mockup page): dots with one four-pointed star at the end; walks light the streets near them, and the rest stays black; a ring of grain leaves the last star when a walk ends; it opens on the last day, with a button that shows or hides the city.
@@ -16,6 +16,7 @@ An app that draws walks as stars, in two forms: a web app for the Home Screen (`
 - **`core.js`** is the iPhone app's `StarwalkCore` carried over: the line, the stars, reading street tiles, lit streets, the walk's file. `tests/core.test.mjs` compares the two on `tests/native.json`, made by the Swift core. **Change them together.**
 - **`recorder.js`**: positions, the screen kept on (Wake Lock), asking again when positions stop without a word or the app comes back. It notes each of these as an event. **`store.js`**: every reading is written to IndexedDB (`starwalk`) the moment it arrives. A walk goes on by itself when the app is opened within 10 minutes of its last reading, and asks otherwise.
 - **`streets.js`**: OpenFreeMap's squares, only asked for while the city is shown, kept in the cache `starwalk-streets`. Drawn by us on a canvas (`sky.js`), no map library.
+- **`route.js`**: "Fill in the gap", offered after a walk with one and in the menu. The shortest way along the streets, worked out on the phone, dotted, not counted in the distance but named beside it ("400 m filled in"), kept apart from the readings (a `fill` line in the walk's file) and possible to take out. Straight when no street joins the ends. A ride is not a gap.
 - **`report.js`**, "How it went" in the menu: accuracy, gaps, time off the screen, and a report to share, with meters from the first reading in place of any location.
 - **Same address as Scale and StandBy**: every storage and cache name starts with `starwalk`.
 - **Tests**: `node --test web/tests/*.test.mjs`, and `node web/tests/walk.cjs webkit|chromium <folder> [real]` goes through every screen (needs Playwright). CI runs it in Safari's engine too, once on the real map over Paris, and puts the pictures in `web-screens.zip` on the test-build release.
@@ -46,7 +47,7 @@ On made-up walks of 2.5 km, six of each kind, where the true path is known. The 
 ## Next steps
 1. **Owner:** add the web app to the Home Screen, take a real walk with the screen on, and share the report from "How it went".
 2. **Claude:** tune the line on that walk (`web/core.js` and `Track.swift` together), without the walk entering this repo.
-3. **Claude, asked for 2026-12-29:** let the owner fill a gap. Their words: "Leave it as a gap, but the user has a choice. They can just say like fill in the gaps for now." Along the streets already on the phone, looking different from what was recorded, and possible to take out again.
+3. **Owner:** see how a filled gap looks after a walk that has one. Their words: "Leave it as a gap, but the user has a choice. They can just say like fill in the gaps for now, and then we'll see how that looks."
 4. **Claude:** bring the owner's looks to the iPhone app, see its map in the simulator, then hand it over.
 5. **Claude, once the owner says so:** a Live Activity with distance and time on the lock screen; recording all day; Apple's developer program and TestFlight, so that the app doesn't stop after 7 days.
 
@@ -66,5 +67,6 @@ None.
 ## Changelog
 Newest first.
 
+- **2026-12-29 (`web v0.3.0`)**: **A gap can be filled in**, when the owner asks for it: dots along the streets between the two ends, which can be taken out again. Until then it stays a gap.
 - **2026-12-29 (`web v0.2.0`)**: **Starwalk as a Home Screen web app**, for the owner's first real walk while installing the iPhone app waits. The owner: "just deploy it as a progressive web app first". With the looks they chose from the mockups, a button for the city, and a report on how each walk was recorded.
 - **2026-12-29 (`app v0.1.0`)**: **The first Starwalk.** Go for a walk with the phone locked, see it drawn as stars with an aurora when it ends, pull back to every walk on a dark city with lit streets, a calendar with each day's shape, backup, delete with Undo, and an example to play with. The owner first asked for a web app and changed that the same day: "Let's just go straight into the app."

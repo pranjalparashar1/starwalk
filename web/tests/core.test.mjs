@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as core from '../core.js';
 import { tileOf } from './tile.mjs';
+import { fillOf, gapsOf, way } from '../route.js';
 
 const native = JSON.parse(fs.readFileSync(new URL('./native.json', import.meta.url)));
 const metres = (a, b) => core.distance([0, 0], new core.Plane(a).point(b));
@@ -33,6 +34,23 @@ test('a stretch without readings stays a gap', () => {
   const t = core.track(fixesOf(native.walks.find((w) => w.trouble === 'gap')));
   assert.equal(t.pieces.length, 2);
   assert.ok(metres(t.pieces[0].at(-1), t.pieces[1][0]) > 45);
+});
+test('a gap is filled along the streets, a ride is not a gap', () => {
+  const of = (name) => { const w = native.walks.find((x) => x.trouble === name), fixes = fixesOf(w); return { fixes, pieces: core.track(fixes).pieces, truth: w.truth }; };
+  for (const name of ['none', 'jumps', 'ride', 'standing', 'tallBuildings']) assert.equal(gapsOf(of(name)).length, 0, name);
+  const walk = of('gap'), [gap, more] = gapsOf(walk);
+  assert.ok(gap && !more);
+  const tile = core.tileAt(gap.a), plane = new core.Plane(gap.a), b = plane.point(gap.b);
+  const lines = core.streetsIn(tileOf(tile, native.streets), tile).map((s) => s.line.map((c) => plane.point(c))), found = way([0, 0], b, lines);
+  assert.ok(found && core.lengthOf(found) < 1.6 * core.distance([0, 0], b) + 40);
+  const off = (p) => Math.min(...native.streets.flatMap((r) => r.line.slice(1).map((c, i) => core.distanceToLine(p, plane.point(r.line[i]), plane.point(c)))));
+  for (const p of found.slice(1, -1)) assert.ok(off(p) < 2);
+  for (let i = 1; i < found.length; i++) assert.ok(off([(found[i][0] + found[i - 1][0]) / 2, (found[i][1] + found[i - 1][1]) / 2]) < 12);
+  assert.equal(way([0, 0], b, []), null);
+  walk.fills = [{ from: gap.from, to: gap.to, places: found.map((p) => plane.place(p)) }];
+  assert.ok(fillOf(walk, gap));
+  const back = core.readWalk(core.walkText({ id: 'a', start: 1000, end: 3000, ...walk }));
+  assert.equal(back.fills[0].places.length, found.length); assert.equal(back.end, 3000); assert.equal(back.fixes.length, walk.fixes.length);
 });
 test('reads streets out of a tile, and survives broken ones', () => {
   const tile = core.tileAt([0.4, -28]), data = tileOf(tile, native.streets), streets = core.streetsIn(data, tile);

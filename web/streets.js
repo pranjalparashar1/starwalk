@@ -29,6 +29,8 @@ export async function load(places, margin, onSome, most = 60) {
   for (let i = 0; i < missing.length; i += 4) { await Promise.all(missing.slice(i, i + 4).map(square)); onSome?.(); }
   return missing.length;
 }
+/** Every street within `margin` of `places` that is on the phone, as lines of points on `plane` */
+export const linesAround = (places, margin, plane) => around(places, margin).map((s) => s.line.map((c) => plane.point(c)));
 const around = (places, margin) => tilesAlong(places, margin).flatMap((t) => known.get(`${t.z}/${t.x}/${t.y}`) || []);
 
 export async function readLit() {

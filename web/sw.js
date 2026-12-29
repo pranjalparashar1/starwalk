@@ -1,7 +1,7 @@
 // The deploy puts the commit in place of the build, so that installed copies see there is a new version.
 // Scale and StandBy live at the same address: every name here starts with "starwalk-", and only those are deleted.
 const BUILD = '__BUILD__', PREFIX = 'starwalk-app-', NAME = PREFIX + BUILD;
-const FILES = ['./', './index.html', './app.css', './app.js', './core.js', './sky.js', './store.js', './recorder.js', './report.js', './streets.js', './example.js',
+const FILES = ['./', './index.html', './app.css', './app.js', './core.js', './sky.js', './store.js', './recorder.js', './report.js', './route.js', './streets.js', './example.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NAME)

@@ -355,14 +355,22 @@ export function litStreets(pieces, streets) {
 
 const fixed = (v, n) => (Number.isFinite(v) ? v : 0).toFixed(n);
 export const fixLine = (f) => [fixed(f.time, 3), fixed(f.lat, 7), fixed(f.lon, 7), fixed(f.accuracy, 1), fixed(f.speed, 2), fixed(f.course, 1), fixed(f.altitude, 1)].join(' ') + '\n';
-export const walkText = (w) => `starwalk 1 ${w.id} ${fixed(w.start, 3)}\n${w.fixes.map(fixLine).join('')}${w.end == null ? '' : `end ${fixed(w.end, 3)}\n`}`;
+/** A filled gap. The iPhone app skips lines it doesn't know. */
+const fillLine = (f) => `fill ${fixed(f.from, 3)} ${fixed(f.to, 3)} ${f.places.map(([a, b]) => `${fixed(a, 7)} ${fixed(b, 7)}`).join(' ')}\n`;
+export const walkText = (w) => `starwalk 1 ${w.id} ${fixed(w.start, 3)}\n${w.fixes.map(fixLine).join('')}${w.end == null ? '' : `end ${fixed(w.end, 3)}\n`}${(w.fills || []).map(fillLine).join('')}`;
 export function readWalk(file) {
   const lines = String(file).split('\n').slice(0, -1), head = (lines[0] || '').split(' ');
   if (head.length !== 4 || head[0] !== 'starwalk' || head[1] !== '1' || !/^[A-Za-z0-9-]{1,64}$/.test(head[2]) || !Number.isFinite(+head[3])) return null;
-  const walk = { id: head[2], start: +head[3], end: null, fixes: [] };
+  const walk = { id: head[2], start: +head[3], end: null, fixes: [], fills: [] };
   for (const line of lines.slice(1)) {
     const parts = line.split(' ').filter(Boolean), n = parts.map(Number);
     if (parts.length === 2 && parts[0] === 'end' && Number.isFinite(n[1])) { walk.end = n[1]; continue; }
+    if (parts[0] === 'fill' && n.length > 6 && n.length % 2 && n.slice(1).every(Number.isFinite)) {
+      const places = [];
+      for (let i = 3; i < n.length; i += 2) if (Math.abs(n[i]) <= 90 && Math.abs(n[i + 1]) <= 180) places.push([n[i], n[i + 1]]);
+      if (places.length > 1) walk.fills.push({ from: n[1], to: n[2], places });
+      continue;
+    }
     if (n.length !== 7 || !n.every(Number.isFinite) || Math.abs(n[1]) > 90 || Math.abs(n[2]) > 180) continue;
     walk.end = null;
     walk.fixes.push({ time: n[0], lat: n[1], lon: n[2], accuracy: n[3], speed: n[4], course: n[5], altitude: n[6] });

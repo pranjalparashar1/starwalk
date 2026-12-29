@@ -123,6 +123,7 @@ export function onPlane(shape, plane) {
       for (let i = 1; i < p.length; i++) at.push(at[i - 1] + distance(p[i - 1], p[i]));
       return { p, at, length: at[at.length - 1], from: l.from, to: l.to };
     }),
+    fills: (shape.fills || []).map((f) => ({ p: f.places.map((c) => plane.point(c)), at: f.at })),
     stars: shape.stars.map((s) => ({ p: plane.point(s.place), size: s.size, isLast: s.isLast, at: s.at })),
   };
 }
@@ -144,6 +145,11 @@ export function drawShape(c, shape, at, drawn, since, seen = 1) {
       if (l.at[i] > far) break;
     }
     c.stroke();
+  }
+  if (shape.fills?.length) { // what is guessed is dotted
+    c.save(); c.setLineDash([0.1, 7]); c.lineWidth = 2.6; c.globalAlpha = seen * 0.6;
+    for (const f of shape.fills) if (f.at <= drawn) { c.beginPath(); f.p.forEach((p, i) => { const q = at(p); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.stroke(); }
+    c.restore();
   }
   c.globalAlpha = seen;
   for (const s of shape.stars) {
@@ -189,6 +195,8 @@ export function drawSmall(c, w, h, shape) {
     corners(l.p, 1 / k).forEach(([i], n) => { const s = at(l.p[i]); if (n) c.lineTo(s[0], s[1]); else c.moveTo(s[0], s[1]); });
     c.stroke();
   }
+  c.setLineDash([0.1, 2.6]);
+  for (const f of shape.fills) { c.beginPath(); f.p.forEach((p, i) => { const s = at(p); if (i) c.lineTo(s[0], s[1]); else c.moveTo(s[0], s[1]); }); c.stroke(); }
   const last = shape.stars.find((s) => s.isLast);
   if (last) fourPoints(c, ...at(last.p), 4);
 }
