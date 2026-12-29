@@ -5,8 +5,10 @@ name: Build
 on:
   push:
     branches: [main, "claude/**"]
+    paths: ["App/**", "Core/**", "UITests/**", project.yml, .github/workflows/build.yml] # the web app has its own (web.yml)
   pull_request:
     branches: [main]
+    paths: ["App/**", "Core/**", "UITests/**", project.yml, .github/workflows/build.yml]
   workflow_dispatch:
 
 permissions:
@@ -17,16 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # it compares with main
-      - run: node scripts/check.mjs
-        env:
-          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
-
   core:
     runs-on: ubuntu-latest
     container: swift:6.2-noble

@@ -12,7 +12,7 @@ All from Sanzo Wada's combination **#208**, on black. No others without the owne
 | --- | --- | --- |
 | Walked | Sulphur Yellow `#f5ecc2` | Everything you walked, and the one filled button |
 | Ground | Antwarp Blue `#007190` | Streets and water that are simply there, always dim |
-| Aurora | both, and Green Blue `#099197` | Only in the aurora, and the raw GPS readings in developer mode |
+| Ring, aurora | both, and Green Blue `#099197` | Only when a walk ends, and the raw GPS readings |
 | Ink | white, at 100, 62 and 32% | Words |
 
 Bright means walked, dark means not yet. On overlap a lit street gets brighter, so the ones walked often stand out.
@@ -37,3 +37,12 @@ Short, plain and complete. Buttons name what they do. No explaining lines on a s
 
 ## Icon
 `design/icon.svg`: three small stars joined to a large one. Two colors, no gradient. Export it to `App/Assets.xcassets/AppIcon.appiconset/icon.png` at 1024 px.
+
+## The web app
+The same looks, words, times and curves, drawn on one canvas. What the owner chose on 2026-12-29 is in the web app and still has to come to the iPhone app:
+- **Stars**: dots, and one four-pointed star at the end.
+- **The city**: streets are lit by the walks near them and fade to black over about 200 m.
+- **A walk ends**: a ring of grain leaves the last star as it lights (the `gradients` skill: radial, grain), 1.4 s to grow and fade. No aurora.
+- **The city button** shows or hides the streets around what is on the screen, also during a walk. While they show, a second button goes to the whole city and back.
+- Glass is imitated here (blur and a thin bright edge), since web pages can't have the real one.
+- Nothing is drawn while nothing moves, to spare the battery on a walk.
