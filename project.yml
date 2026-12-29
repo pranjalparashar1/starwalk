@@ -1,0 +1,47 @@
+# The Xcode project is made from this file by XcodeGen on GitHub's Mac (`xcodegen generate`), so there is
+# no .xcodeproj to keep in step. The version lives here only: MARKETING_VERSION.
+name: Starwalk
+options:
+  bundleIdPrefix: io.github.pranjalparashar1
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  StarwalkCore:
+    path: Core
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Starwalk:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: StarwalkCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.pranjalparashar1.starwalk
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Starwalk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: Night }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [location]
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        NSLocationWhenInUseUsageDescription: Starwalk draws the path of your walk, also while your iPhone is locked. The path stays on this iPhone.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Walk: Without your precise location, Starwalk can't tell which streets you walked.
+schemes:
+  Starwalk:
+    build:
+      targets: { Starwalk: all }
