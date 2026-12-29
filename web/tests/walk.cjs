@@ -18,7 +18,8 @@ fs.mkdirSync(out, { recursive: true });
   await new Promise((y) => server.once('listening', y));
   const home = `http://localhost:${server.address().port}/starwalk/`;
   const browser = await pw[kind].launch(kind === 'chromium' ? { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : {});
-  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: real ? 'block' : 'allow' });
+  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: real || kind !== 'chromium' ? 'block' : 'allow' });
+  // (In WebKit the made-up map can't stand in for the real one once a service worker is there, so that step is Chromium's)
   const errors = [], asked = [];
   if (!real) await context.route('https://tiles.openfreemap.org/**', async (route) => {
     const url = route.request().url(); asked.push(url);
@@ -114,7 +115,7 @@ fs.mkdirSync(out, { recursive: true });
       await wait(8000); await page.click('#main'); await page.evaluate(() => gps.fail(1)); await wait(400); await shot('refused'); await page.click('#question >> text=OK');
       assert.equal(await page.evaluate(() => starwalk.state.recording), null);
     });
-    await step('works without a connection', async () => {
+    if (kind === 'chromium') await step('works without a connection', async () => {
       await page.evaluate(() => navigator.serviceWorker.ready); await context.setOffline(true); await page.close(); await open(); await wait(500);
       await page.click('#city'); await wait(1200); await shot('offline-city'); assert.equal(await page.evaluate(() => document.querySelector('#notice').classList.contains('is-shown')), false);
       await context.setOffline(false);
