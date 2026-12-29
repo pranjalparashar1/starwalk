@@ -2,13 +2,16 @@
 # no .xcodeproj to keep in step. The version lives here only: MARKETING_VERSION.
 name: Starwalk
 options:
-  bundleIdPrefix: io.github.pranjalparashar1
+  bundleIdPrefix: app.starwalk
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
 packages:
   StarwalkCore:
     path: Core
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    exactVersion: 7.1.0
 settings:
   base:
     MARKETING_VERSION: "0.1.0"
@@ -22,9 +25,10 @@ targets:
     sources: [App]
     dependencies:
       - package: StarwalkCore
+      - package: MapLibre
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.pranjalparashar1.starwalk
+        PRODUCT_BUNDLE_IDENTIFIER: app.starwalk.walk
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: App/Info.plist
@@ -41,7 +45,19 @@ targets:
         NSLocationWhenInUseUsageDescription: Starwalk draws the path of your walk, also while your iPhone is locked. The path stays on this iPhone.
         NSLocationTemporaryUsageDescriptionDictionary:
           Walk: Without your precise location, Starwalk can't tell which streets you walked.
+  StarwalkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Starwalk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.starwalk.walk.uitests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Starwalk:
     build:
       targets: { Starwalk: all }
+    test:
+      targets: [StarwalkUITests]

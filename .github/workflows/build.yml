@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to put the app file and the pictures where they can be downloaded
 
 concurrency:
   group: build-${{ github.ref }}
@@ -42,7 +42,46 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/Starwalk.app Payload/
           zip -qry Starwalk.ipa Payload
           ls -la Starwalk.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Starwalk.ipa
-          path: Starwalk.ipa
+      - name: Put it up for download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --target ${{ github.sha }} \
+            --title "Latest test build" --notes "Made by every push. Starwalk.ipa is not signed: install it with Sideloadly." || true
+          gh release upload test-build Starwalk.ipa --clobber
+
+  screens:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Start an iPhone that walks through Paris
+        run: |
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name=="iPhone 17 Pro")][-1].udid')
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" -b
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project Starwalk.xcodeproj -scheme Starwalk -destination "id=$ID" -derivedDataPath build \
+            build-for-testing > xcodebuild.log 2>&1 || (grep -E "error" xcodebuild.log | sort -u | head -40; tail -20 xcodebuild.log; exit 1)
+      - name: Walk through the app
+        run: |
+          xcrun simctl location "$ID" start --speed=6 48.8606,2.3376 48.8635,2.3300 48.8656,2.3212 48.8698,2.3076 48.8738,2.2950 48.8660,2.2890 48.8584,2.2945
+          set -o pipefail
+          xcodebuild -project Starwalk.xcodeproj -scheme Starwalk -destination "id=$ID" -derivedDataPath build \
+            -resultBundlePath result.xcresult test-without-building 2>&1 | grep -E "error|Test Case|TEST|crash" 
+      - name: Keep the pictures
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots
+          cd shots && jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' manifest.json | while IFS=$'\t' read -r a b; do mv "$a" "$(echo "$b" | sed -E 's/_[0-9]+_[0-9A-F-]+\.png$/.png/')"; done; ls
+          zip -q ../screens.zip *.png; cd ..
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --target ${{ github.sha }} --title "Latest test build" --notes "Made by every push. Starwalk.ipa is not signed: install it with Sideloadly." || true
+          gh release upload test-build screens.zip --clobber
