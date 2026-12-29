@@ -42,7 +42,7 @@ targets:
         UIBackgroundModes: [location]
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
-        NSLocationWhenInUseUsageDescription: Starwalk draws the path of your walk, also while your iPhone is locked. The path stays on this iPhone.
+        NSLocationWhenInUseUsageDescription: Starwalk draws the path of your walk, also while your iPhone is locked. Starwalk never sends your path anywhere.
         NSLocationTemporaryUsageDescriptionDictionary:
           Walk: Without your precise location, Starwalk can't tell which streets you walked.
   StarwalkUITests:

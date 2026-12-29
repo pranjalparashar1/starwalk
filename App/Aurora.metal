@@ -28,9 +28,12 @@ static float3 rgb(float3 c) {
     return pow(clamp(o, 0.0, 1.0), 1.0 / 2.2);
 }
 
+// Tall folds, as a curtain hangs
 static float folds(float2 p, float t) {
-    float2 bend = float2(noise(p * 1.7 + float2(0, t * 0.12)), noise(p * 1.7 + float2(5.2, 1.3 - t * 0.1)));
-    return noise(float2(p.x * 1.5 + bend.x * 1.5 + t * 0.05, p.y * 3.4 + bend.y * 1.6 + p.x * 0.9));
+    float2 bend = float2(noise(p * 1.6 + float2(0, t * 0.10)), noise(p * 1.6 + float2(5.2, 1.3 - t * 0.08)));
+    float wide = noise(float2(p.x * 3.4 + bend.x * 2.6 + p.y * 1.4 + t * 0.10, p.y * 0.9 + bend.y * 1.2));
+    float fine = noise(float2(p.x * 9.0 + bend.x * 5.0 + p.y * 3.0 - t * 0.12, p.y * 1.2 + bend.y));
+    return wide * 0.78 + fine * 0.22;
 }
 
 [[ stitchable ]] half4 aurora(float2 position, half4 color, float2 size, float time, float light) {
@@ -38,14 +41,14 @@ static float folds(float2 p, float t) {
     float across = position.x / size.x;
     float middle = 0.45 + 0.085 * sin(across * 3.6 + time * 0.62) + 0.03 * sin(across * 8.5 - time * 0.95);
     float fold = folds(p, time);
-    float above = folds(p - float2(0, 0.012), time);
-    float place = (p.y - middle) / 0.46 + 0.5 + (fold - 0.5) * 0.34;
+    float beside = folds(p - float2(0.01, 0), time);
+    float place = (p.y - middle) / 0.52 + 0.5 + (fold - 0.5) * 0.62;
 
     const float3 list[6] = {
         float3(0.0), float3(0.0, 0.443, 0.565), float3(0.035, 0.569, 0.592),
         float3(0.961, 0.925, 0.761), float3(0.0, 0.443, 0.565), float3(0.0)
     };
-    const float at[6] = { 0.0, 0.26, 0.47, 0.585, 0.72, 1.0 };
+    const float at[6] = { 0.0, 0.30, 0.56, 0.66, 0.76, 0.95 };
     float3 c = float3(0.0);
     for (int i = 0; i < 5; i++) {
         if (place >= at[i] && place < at[i + 1]) {
@@ -53,9 +56,10 @@ static float folds(float2 p, float t) {
             c = mix(lab(list[i]), lab(list[i + 1]), k);
         }
     }
-    // Lit from above, so a fold is bright on top and dark on the side that faces away
-    float slope = (fold - above) / 0.012;
-    c.x *= clamp(0.62 + slope * 0.05, 0.25, 1.05);
+    // Lit from one side: a fold is bright on the side that faces the light and dark on the other
+    float slope = (fold - beside) / 0.01;
+    float shine = clamp(0.60 + slope * 0.13 + (fold - 0.5) * 0.55, 0.16, 1.0);
+    c *= shine;
     float3 o = rgb(c) * light;
     o += (hash(position) - 0.5) / 255.0; // too faint to see; without it the dark parts show stripes
     return half4(half3(max(o, 0.0)), 1.0);

@@ -5,6 +5,8 @@ name: Build
 on:
   push:
     branches: [main, "claude/**"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +17,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # it compares with main
+      - run: node scripts/check.mjs
+        env:
+          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
+
   core:
     runs-on: ubuntu-latest
     container: swift:6.2-noble
@@ -23,6 +35,7 @@ jobs:
       - run: swift test --package-path Core
 
   app:
+    if: github.event_name != 'pull_request' # the push has built it
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +48,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Starwalk.xcodeproj -scheme Starwalk -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tee xcodebuild.log | grep -E "error|warning: .*App/|BUILD|\.swift:" || (tail -60 xcodebuild.log; exit 1)
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tee xcodebuild.log | grep -E "error|BUILD"
       - name: Pack Starwalk.ipa
         run: |
           mkdir -p Payload
@@ -51,6 +64,7 @@ jobs:
           gh release upload test-build Starwalk.ipa --clobber
 
   screens:
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +89,9 @@ jobs:
           set -o pipefail
           xcodebuild -project Starwalk.xcodeproj -scheme Starwalk -destination "id=$ID" -derivedDataPath build \
             -resultBundlePath result.xcresult test-without-building 2>&1 | grep -E "error|Test Case|TEST|crash" 
+      - name: What the app logged
+        if: always()
+        run: xcrun simctl spawn "$ID" log show --last 9m --style compact --predicate 'process == "Starwalk" AND NOT subsystem BEGINSWITH "com.apple"' | cut -c1-300 | tail -60
       - name: Keep the pictures
         if: always()
         env:

@@ -13,7 +13,7 @@ final class StarwalkUITests: XCTestCase {
         add(shot)
     }
 
-    func testExample() {
+    func testAnExample() {
         app.launch()
         XCTAssertTrue(app.buttons["See an example"].waitForExistence(timeout: 20))
         picture("01-first-open")

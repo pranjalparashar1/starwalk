@@ -45,6 +45,8 @@ struct SkyMap: UIViewRepresentable {
         }
         map.addGestureRecognizer(tap)
         context.coordinator.map = map
+        // The style is read while the map is being made, before there is a delegate to tell
+        if let style = map.style { context.coordinator.mapView(map, didFinishLoading: style) }
         return map
     }
 
