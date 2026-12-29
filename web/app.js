@@ -1,11 +1,12 @@
-import { Plane, boundsOf, constellation, middleOf, readBackup, say, track, writeBackup } from './core.js';
+import { Plane, boundsOf, lengthOf, constellation, middleOf, readBackup, say, track, writeBackup } from './core.js';
 import { drawCity, drawReveal, drawShape, drawSmall, onPlane, ring, TIMES } from './sky.js';
 import { store } from './store.js';
 import { Recorder } from './recorder.js';
 import { hand, howItWent, reportOf } from './report.js';
 import * as streets from './streets.js';
+import { fillOf, gapsOf, way } from './route.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const $ = (s) => document.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000, clock = () => Date.now() / 1000;
 const el = { sky: $('#sky'), ui: $('#ui'), big: $('#big'), small: $('#small'), more: $('#more'), menu: $('#menu'), main: $('#main'), calendar: $('#calendar'), city: $('#city'), whole: $('#whole'), notice: $('#notice'), credit: $('#credit'), example: $('#example'), probe: $('#probe') };
 const c = el.sky.getContext('2d');
@@ -20,8 +21,19 @@ const worked = (w) => { const t = track(w.fixes); return Object.assign(w, { piec
 function sort() {
   const by = new Map();
   for (const w of state.walks.sort((a, b) => a.start - b.start)) { const d = midnight(w.start); if (!by.has(d)) by.set(d, []); by.get(d).push(w); }
-  state.days = [...by].map(([date, walks]) => ({ date, walks, stars: constellation(walks.flatMap((w) => w.pieces)), meters: walks.reduce((s, w) => s + w.meters, 0), seconds: walks.reduce((s, w) => s + w.seconds, 0) }))
+  state.days = [...by].map(([date, walks]) => ({ date, walks, stars: { ...constellation(walks.flatMap((w) => w.pieces)), fills: fillsOf(walks) }, meters: walks.reduce((s, w) => s + w.meters, 0), seconds: walks.reduce((s, w) => s + w.seconds, 0) }))
     .sort((a, b) => b.date - a.date);
+}
+/** What was filled in, each to be drawn when the drawing gets to the piece after it */
+function fillsOf(walks) {
+  const long = (p) => lengthOf(p.map((c) => new Plane(p[0]).point(c))), total = walks.reduce((s, w) => s + w.meters, 0) || 1, out = [];
+  let walked = 0;
+  for (const w of walks) for (const piece of w.pieces) {
+    const f = w.fills?.length && gapsOf(w).filter((g) => g.to === piece[0][2]).map((g) => fillOf(w, g))[0];
+    if (f) out.push({ places: f.places, at: walked / total, meters: long(f.places) });
+    walked += long(piece);
+  }
+  return out;
 }
 const shown = () => state.days.find((d) => d.date === state.day);
 
@@ -48,7 +60,7 @@ function cityChanged() { city.key = null; }
 function buildCity() {
   const live = state.recording?.pieces || [], given = state.example?.streets;
   city.lit = near.map((w) => { const l = streets.lightOf(w, plane, given); return flat(l ? [...l.streets, ...l.off] : w.pieces); });
-  city.pool = streets.pool([...near.flatMap((w) => w.pieces.flat()), ...live.flat()], plane, given);
+  city.pool = streets.pool([...near.flatMap((w) => [...w.pieces.flat(), ...(w.fills || []).flatMap((f) => f.places)]), ...live.flat()], plane, given);
   city.at = now();
   kick();
 }
@@ -91,7 +103,7 @@ function fit(points, least, side) {
 }
 function dayView() {
   if (!shape) return null;
-  const points = shape.lines.flatMap((l) => l.p);
+  const points = [...shape.lines, ...shape.fills].flatMap((l) => l.p);
   return state.recording ? fit([...points, ...shape.stars.map((s) => s.p)], 260, 56) : fit(points, 200, 44);
 }
 function goal() {
@@ -182,7 +194,7 @@ function words() {
     big = say.meters(r.meters);
     small = state.example ? [say.time(r.seconds)] : !r.goodAt ? ['Finding you'] : quiet > 15 ? [time, `No GPS for ${quiet < 60 ? `${Math.floor(quiet)} s` : `${Math.floor(quiet / 60)} min`}`] : [time];
   } else if (state.scope === 'all') { big = 'Every walk'; small = [say.meters(state.walks.reduce((s, w) => s + w.meters, 0)), state.walks.length === 1 ? '1 walk' : `${state.walks.length} walks`]; }
-  else if (day) { big = dayName(day.date); small = [say.meters(day.meters), say.time(day.seconds)]; }
+  else if (day) { big = dayName(day.date); small = [say.meters(day.meters), say.time(day.seconds)]; const filled = day.stars.fills.reduce((s, f) => s + f.meters, 0); if (filled) small.push(`${say.meters(filled)} filled in`); }
   const key = [big, ...small].join('|');
   if (key !== said) { said = key; el.big.textContent = big; el.small.replaceChildren(...small.map((s) => Object.assign(document.createElement('span'), { textContent: s }))); }
   el.main.textContent = !r ? 'Go for a walk' : r.isArmed ? 'Tap again to end' : 'End walk';
@@ -235,6 +247,35 @@ function toggleWhole() {
   state.reveal = null;
   if (state.scope === 'day') { state.scope = 'all'; state.hasCity = true; } else state.scope = 'day';
   words(); wantCity(); fly();
+}
+
+// ---- Filling a gap, only when asked to ----
+
+const openGaps = (day) => day.walks.flatMap((w) => gapsOf(w).filter((g) => !fillOf(w, g)).map((g) => [w, g]));
+async function fillIn() {
+  const day = shown(), gaps = openGaps(day), changed = new Set();
+  let straight = 0;
+  tell(gaps.length === 1 ? 'Filling in the gap' : 'Filling in the gaps', null, null, Infinity);
+  try {
+    for (const [walk, gap] of gaps) {
+      const flat = new Plane(gap.a), b = flat.point(gap.b), n = Math.ceil(Math.hypot(...b) / 400), between = [];
+      for (let i = 0; i <= n; i++) between.push(flat.place([b[0] * i / n, b[1] * i / n]));
+      if (!state.example) await streets.load(between, 400);
+      const found = way([0, 0], b, state.example ? state.example.streets.map((s) => s.line.map((c) => flat.point(c))) : streets.linesAround(between, 400, flat));
+      if (!found) straight++;
+      (walk.fills ||= []).push({ from: gap.from, to: gap.to, places: (found || [[0, 0], b]).map((p) => flat.place(p)) });
+      changed.add(walk);
+    }
+  } catch { tell('The streets need a connection to fill this in.'); }
+  for (const w of changed) if (!state.example) save(() => store.head({ id: w.id, start: w.start, end: w.end, fills: w.fills }));
+  if (!changed.size) return;
+  sort(); cityChanged();
+  if (state.day === day.date) show(day.date);
+  tell(straight ? 'No street joins the two ends, so the dots go straight' : gaps.length === 1 ? 'Gap filled in along the streets' : `${gaps.length} gaps filled in along the streets`, 'Undo', () => unfill(day.date));
+}
+function unfill(date) {
+  for (const w of state.days.find((d) => d.date === date)?.walks || []) if (w.fills?.length) { w.fills = []; if (!state.example) save(() => store.head({ id: w.id, start: w.start, end: w.end })); }
+  sort(); cityChanged(); show(date);
 }
 
 // ---- Walking ----
@@ -340,6 +381,8 @@ function keep(walk, isNew) {
   if (!state.example) save(() => store.head({ id, start, end }));
   state.walks.push(w); sort(); cityChanged();
   show(midnight(start), isNew);
+  const missing = gapsOf(w), minutes = missing.reduce((s, g) => s + g.to - g.from, 0);
+  if (missing.length) setTimeout(() => { if (state.walks.includes(w) && !state.recording && !w.fills?.length) tell(`${minutes < 90 ? `${Math.round(minutes)} s` : say.time(minutes)} of this walk ${minutes >= 120 || minutes < 90 ? 'are' : 'is'} missing`, missing.length === 1 ? 'Fill it in' : 'Fill them in', fillIn, 12); }, isStill.matches ? 0 : (TIMES.new.wait + TIMES.new.length + TIMES.new.after) * 1000);
 }
 function refused() {
   const r = state.recording;
@@ -389,14 +432,19 @@ function playExample() {
 // ---- The menu, the calendar, how it went ----
 
 function menu() {
-  const day = shown(), items = [], add = (name, act, kind) => items.push(Object.assign(document.createElement('button'), { textContent: name, className: kind || '', onclick: act }));
+  const day = state.scope === 'day' ? shown() : null, items = [], add = (name, act, kind) => items.push(Object.assign(document.createElement('button'), { textContent: name, className: kind || '', onclick: act }));
+  if (day) {
+    const n = openGaps(day).length;
+    if (n) add(n === 1 ? 'Fill in the gap' : `Fill in ${n} gaps`, fillIn);
+    if (day.stars.fills.length) add(day.stars.fills.length === 1 ? 'Take out the filled part' : 'Take out the filled parts', () => unfill(state.day));
+  }
   if (state.example) add('Close the example', closeExample);
   else {
-    if (day && state.scope === 'day') add('How it went', () => openSheet('went'));
+    if (day) add('How it went', () => openSheet('went'));
     if (state.walks.length) add('Save a backup', () => hand('Starwalk backup.json', writeBackup(state.walks), 'application/json'));
     add('Restore a backup', () => $('#file').click());
     add('Open the example', openExample);
-    if (day && state.scope === 'day') for (const w of day.walks) add(`Delete the walk at ${hour(w.start)}`, () => remove([w]), 'risky');
+    if (day) for (const w of day.walks) add(`Delete the walk at ${hour(w.start)}`, () => remove([w]), 'risky');
     if (state.walks.length > 1) add('Delete every walk', () => ask('Delete every walk?', 'Save a backup first if you may want them later. You can undo this for 8 seconds.', [[`Delete ${state.walks.length} walks`, () => remove([...state.walks]), 'risky'], ['Cancel']]), 'risky');
   }
   el.menu.replaceChildren(...items);
@@ -410,7 +458,7 @@ function remove(walks) {
   if (state.days.length) show((state.days.find((d) => d.date <= day) || state.days.at(-1)).date); else { state.scope = 'day'; state.hasCity = false; shape = null; city.pool = []; city.lit = []; }
   words(); kick();
   tell(walks.length === 1 ? 'Walk deleted' : `${walks.length} walks deleted`, 'Undo', () => {
-    for (const w of walks) save(() => store.write({ id: w.id, start: w.start, end: w.end, fixes: w.fixes, events: w.events }));
+    for (const w of walks) save(() => store.write({ id: w.id, start: w.start, end: w.end, fills: w.fills || [], fixes: w.fixes, events: w.events }));
     state.walks = [...state.walks, ...walks]; sort(); cityChanged(); show(day);
   });
 }
@@ -424,7 +472,7 @@ $('#file').onchange = async (e) => {
     return;
   }
   const have = new Set(state.walks.map((w) => w.id)), fresh = walks.filter((w) => !have.has(w.id) && w.fixes.length).map((w) => worked({ ...w, end: w.end ?? w.fixes.at(-1).time, events: [] })).filter((w) => w.pieces.length);
-  for (const w of fresh) save(() => store.write({ id: w.id, start: w.start, end: w.end, fixes: w.fixes, events: [] }));
+  for (const w of fresh) save(() => store.write({ id: w.id, start: w.start, end: w.end, fills: w.fills, fixes: w.fixes, events: [] }));
   state.walks.push(...fresh); sort(); cityChanged();
   if (fresh.length) show(state.days[0].date);
   words();

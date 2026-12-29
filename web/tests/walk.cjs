@@ -80,6 +80,12 @@ fs.mkdirSync(out, { recursive: true });
       await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(1300);
       assert.equal(await page.evaluate(() => starwalk.state.walks[1].pieces.length), 2); await shot('two-walks-one-with-a-gap');
     });
+    await step('fills the gap when asked, and takes it out again', async () => {
+      await page.click('text=Fill it in', { timeout: 15000 }); await page.waitForFunction(() => starwalk.state.walks[1].fills?.length === 1); await wait(2600); await shot('gap-filled');
+      assert.match(await small(), /filled in/); await page.click('#city'); await wait(1300); await shot('gap-filled-with-the-city'); await page.click('#city');
+      await page.click('#more'); await page.click('text=Take out the filled part'); await wait(2300); assert.ok(!/filled/.test(await small()));
+      await page.click('#more'); await page.click('text=Fill in the gap'); await wait(600); await page.close(); await open(); await wait(400); assert.match(await small(), /filled in/);
+    });
     await step('says how it went', async () => {
       await page.click('#more'); await wait(400); await shot('menu'); await page.click('text=How it went'); await wait(600);
       assert.match(await page.textContent('#sheet'), /Closed and opened againonce/); await page.click('#sheet input'); await shot('how-it-went');
