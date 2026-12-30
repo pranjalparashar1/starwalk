@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "check": "node scripts/check.mjs && node --test --test-reporter=dot web/tests/*.test.mjs && node web/tests/walk.cjs chromium .tmp/walk",
-    "walk": "node web/tests/walk.cjs chromium .tmp/walk"
+    "walk": "node web/tests/walk.cjs chromium .tmp/walk",
+    "live": "node scripts/live.mjs"
   }
 }

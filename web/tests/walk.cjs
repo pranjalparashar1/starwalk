@@ -17,7 +17,7 @@ fs.mkdirSync(out, { recursive: true });
     r.writeHead(200, { 'content-type': types[path.extname(file)] || 'text/plain' }).end(fs.readFileSync(file));
   }).listen(0);
   await new Promise((y) => server.once('listening', y));
-  const home = `http://localhost:${server.address().port}/starwalk/`;
+  const home = process.env.WALK_URL || `http://localhost:${server.address().port}/starwalk/`; // WALK_URL: the app that is online
   const browser = await pw[kind].launch(kind === 'chromium' ? { channel: process.env.CHROME_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : {});
   const phone = async (part) => {
   const context = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: real || kind !== 'chromium' ? 'block' : 'allow' });
