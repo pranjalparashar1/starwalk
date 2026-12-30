@@ -38,12 +38,15 @@ fs.mkdirSync(out, { recursive: true });
     Object.defineProperty(Navigator.prototype, 'geolocation', { get: () => fake });
   });
   let page = null, n = 0;
-  const open = async () => { page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto(home); await page.waitForFunction(() => !starwalk.state.isLoading); };
+  const open = async () => { page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto(home); await page.waitForFunction(() => !starwalk.state.isLoading); };
   const shot = async (name) => page.screenshot({ path: path.join(out, `${part}-${String(++n).padStart(2, '0')}-${name}.png`) });
   const wait = (ms) => page.waitForTimeout(ms), big = () => page.textContent('#big'), small = () => page.textContent('#small');
   const walk = (name) => native.walks.find((w) => w.trouble === name).fixes.map(([t, lat, lon, a]) => (real ? [t - 1000, 48.857 + (lat - 0.4), 2.335 + (lon + 28) / Math.cos(0.8527), a] : [t - 1000, lat, lon, a]));
   const say = (list) => page.evaluate((l) => gps.say(l), list);
   const step = async (name, act) => { try { await act(); } catch (e) { await page.screenshot({ path: path.join(out, `failed-${part}.png`) }).catch(() => {}); e.message = `${part}, "${name}": ${e.message}`; throw e; } console.log('ok', name); };
+  // A check that may take a moment to come true: tried again for ten seconds, since GitHub's machine is far slower
+  const soon = async (check) => { for (const until = Date.now() + 10000; ;) { try { return await check(); } catch (e) { if (Date.now() > until) throw e; await wait(100); } } };
+  const over = () => page.waitForFunction(() => !starwalk.state.reveal); // the end of a walk has been shown
   const end = async () => { await page.click('#main'); await page.click('#main'); };
 
   // The app writes one reading after the other. Here 500 come at once, not one a second, so closing it has to wait for them
@@ -53,55 +56,55 @@ fs.mkdirSync(out, { recursive: true });
     throw new Error(`Never wrote all ${n} readings`);
   }, count);
   // A walk of today that is already there, for the parts that need one
-  const already = async ({ closed } = {}) => { await page.click('#main'); await say(none.slice(0, 500)); await wait(300); if (closed) { await written(500); await page.close(); await open(); await wait(300); } await say(none.slice(500)); await wait(300); await end(); await wait(400); await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(400); };
+  const already = async ({ closed } = {}) => { await page.click('#main'); await say(none.slice(0, 500)); await wait(300); if (closed) { await written(500); await page.close(); await open(); await wait(300); } await say(none.slice(500)); await wait(300); await end(); await wait(400); await page.touchscreen.tap(200, 400); await over(); await wait(400); };
   const none = walk('none');
   const parts = {
   async walk() {
-  await step('opens empty', async () => { assert.equal(await page.isVisible('#example'), true); await wait(200); await shot('first-open'); });
+  await step('opens empty', async () => { await soon(async () => assert.equal(await page.isVisible('#example'), true)); await wait(200); await shot('first-open'); });
   await step('records a walk', async () => {
     await page.click('#main'); await wait(150);
-    assert.equal(await small(), 'Finding you');
+    await soon(async () => assert.equal(await small(), 'Finding you'));
     await say(none.slice(0, 1)); await wait(1100); await shot('standing');
     await say(none.slice(1, 500)); await wait(2600);
-    assert.match(await big(), /^\d+ m$/); await shot('walking');
+    await soon(async () => assert.match(await big(), /^\d+ m$/)); await shot('walking');
     await page.click('#city'); await wait(real ? 6000 : 1800); await shot('walking-with-the-city');
-    if (!real) assert.ok(asked.length > 1); else assert.ok(await page.evaluate(() => !document.querySelector('#credit').hidden), 'the real streets came');
+    if (!real) assert.ok(asked.length > 1); else await soon(async () => assert.ok(await page.evaluate(() => !document.querySelector('#credit').hidden), 'the real streets came'));
     await page.click('#city');
   });
   await step('survives being closed in the middle', async () => {
     await written(500); await page.close(); await open(); await wait(300);
-    assert.match(await page.textContent('#main'), /End walk/);
-    assert.equal(await page.evaluate(() => starwalk.state.recording.fixes.length), 500);
+    await soon(async () => assert.match(await page.textContent('#main'), /End walk/));
+    await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.recording.fixes.length), 500));
     await say(none.slice(500)); await wait(2500);
   });
   await step('ends with a ring, on the day', async () => {
-    await end(); await wait(4400); await shot('ending'); await wait(3200); await shot('ended');
-    assert.equal(await big(), 'Today'); assert.match(await small(), /1\.\d km/);
+    await end(); await wait(4400); await shot('ending'); await over(); await wait(600); await shot('ended');
+    await soon(async () => assert.equal(await big(), 'Today')); await soon(async () => assert.match(await small(), /1\.\d km/));
   });
   await step('shows the city around the walk, then the whole of it, then hides it', async () => {
     await page.click('#city'); await wait(real ? 6000 : 1500); await shot('city-around');
-    await page.click('#whole'); await wait(1800); await shot('whole-city'); assert.equal(await big(), 'Every walk');
-    await page.click('#whole'); await wait(1500); assert.equal(await big(), 'Today');
+    await page.click('#whole'); await wait(1800); await shot('whole-city'); await soon(async () => assert.equal(await big(), 'Every walk'));
+    await page.click('#whole'); await wait(1500); await soon(async () => assert.equal(await big(), 'Today'));
     await page.click('#city'); await wait(900); await shot('city-hidden');
-    assert.equal(await page.evaluate(() => document.querySelector('#whole').classList.contains('gone')), true);
+    await soon(async () => assert.equal(await page.evaluate(() => document.querySelector('#whole').classList.contains('gone')), true));
   });
   },
   async gap() {
     await already({ closed: true });
     await step('leaves a gap where nothing was recorded', async () => {
       await page.click('#main'); await say(walk('gap')); await wait(1500); await end(); await wait(400);
-      await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(1300);
-      assert.equal(await page.evaluate(() => starwalk.state.walks[1].pieces.length), 2); await shot('two-walks-one-with-a-gap');
+      await page.touchscreen.tap(200, 400); await over(); await wait(1300);
+      await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks[1].pieces.length), 2)); await shot('two-walks-one-with-a-gap');
     });
     await step('fills the gap when asked, and takes it out again', async () => {
       await page.click('text=Fill it in', { timeout: 15000 }); await page.waitForFunction(() => starwalk.state.walks[1].fills?.length === 1); await wait(2600); await shot('gap-filled');
-      assert.match(await small(), /filled in/); await page.click('#city'); await wait(1300); await shot('gap-filled-with-the-city'); await page.click('#city');
-      await page.click('#more'); await page.click('text=Take out the filled part'); await wait(2300); assert.ok(!/filled/.test(await small()));
-      await page.click('#more'); await page.click('text=Fill in the gap'); await wait(600); await page.close(); await open(); await wait(400); assert.match(await small(), /filled in/);
+      await soon(async () => assert.match(await small(), /filled in/)); await page.click('#city'); await wait(1300); await shot('gap-filled-with-the-city'); await page.click('#city');
+      await page.click('#more'); await page.click('text=Take out the filled part'); await wait(2300); await soon(async () => assert.ok(!/filled/.test(await small())));
+      await page.click('#more'); await page.click('text=Fill in the gap'); await wait(600); await page.close(); await open(); await wait(400); await soon(async () => assert.match(await small(), /filled in/));
     });
     await step('says how it went', async () => {
       await page.click('#more'); await wait(400); await shot('menu'); await page.click('text=How it went'); await wait(600);
-      assert.match(await page.textContent('#sheet'), /Closed and opened againonce/); await page.click('#sheet input'); await shot('how-it-went');
+      await soon(async () => assert.match(await page.textContent('#sheet'), /Closed and opened againonce/)); await page.click('#sheet input'); await shot('how-it-went');
       const report = await page.evaluate(async () => (await import('./report.js')).reportOf(starwalk.state.walks, 'test'));
       assert.ok(!report.includes('-28.0') && !report.includes('27.99'), 'no place in the report'); assert.equal(JSON.parse(report).walks.length, 2);
       await page.click('#sheet .grab'); await wait(500); await shot('every-reading');
@@ -109,12 +112,12 @@ fs.mkdirSync(out, { recursive: true });
     });
   },
   async keeping() {
-    await already(); await page.click('#main'); await say(walk('standing').map(([t, ...r]) => [t - 2000, ...r])); await wait(300); await end(); await wait(400); await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(400);
-    await step('has a calendar', async () => { await page.click('#calendar'); await wait(600); await shot('calendar'); await page.click('.days .has'); await wait(2600); assert.equal(await big(), 'Today'); });
+    await already(); await page.click('#main'); await say(walk('standing').map(([t, ...r]) => [t - 2000, ...r])); await wait(300); await end(); await wait(400); await page.touchscreen.tap(200, 400); await over(); await wait(400);
+    await step('has a calendar', async () => { await page.click('#calendar'); await wait(600); await shot('calendar'); await page.click('.days .has'); await wait(2600); await soon(async () => assert.equal(await big(), 'Today')); });
     await step('deletes, and takes it back', async () => {
       await page.click('#more'); await page.click('#menu .risky >> nth=0'); await wait(500); await shot('deleted');
-      assert.equal(await page.evaluate(() => starwalk.state.walks.length), 1);
-      await page.click('#notice button'); await wait(300); assert.equal(await page.evaluate(() => starwalk.state.walks.length), 2);
+      await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks.length), 1));
+      await page.click('#notice button'); await wait(300); await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks.length), 2));
     });
     await step('keeps a walk that is too short out, and offers the report', async () => {
       await page.click('#main'); await say(none.slice(0, 3)); await wait(200); await end(); await wait(400); await shot('too-short'); await page.click('#question >> text=OK');
@@ -122,36 +125,36 @@ fs.mkdirSync(out, { recursive: true });
     await step('backs up and restores', async () => {
       const file = await page.evaluate(async () => (await import('./core.js')).writeBackup(starwalk.state.walks));
       await page.click('#more'); await page.click('text=Delete every walk'); await wait(300); await shot('delete-every-walk'); await page.click('#question .risky'); await wait(300);
-      assert.equal(await page.isVisible('#example'), true);
+      await soon(async () => assert.equal(await page.isVisible('#example'), true));
       await page.setInputFiles('#file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(file) }); await wait(500);
-      assert.equal(await page.evaluate(() => starwalk.state.walks.length), 2);
+      await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks.length), 2));
       await page.setInputFiles('#file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from('{}') }); await wait(300);
-      assert.match(await page.textContent('#question'), /isn't a Starwalk backup/); await page.click('#question >> text=OK');
-      await page.close(); await open(); await wait(300); assert.equal(await page.evaluate(() => starwalk.state.walks.length), 2);
+      await soon(async () => assert.match(await page.textContent('#question'), /isn't a Starwalk backup/)); await page.click('#question >> text=OK');
+      await page.close(); await open(); await wait(300); await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks.length), 2));
     });
     await step('asks about a walk it was closed in long ago', async () => {
       await page.click('#main'); await say(walk('standing').slice(0, 300).map(([t, ...r]) => [t - 3000, ...r])); await wait(300); await page.close(); await open(); await wait(400); await shot('still-walking');
-      await page.click('#question button >> nth=1'); await wait(500); assert.equal(await page.evaluate(() => starwalk.state.walks.length), 3);
+      await page.click('#question button >> nth=1'); await wait(500); await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks.length), 3));
     });
   },
   async trouble() {
     await already(); await page.click('#city'); await wait(1500); await page.click('#city'); await wait(300); // the squares of the city are kept from here on
     await step('says what to do without permission', async () => {
       await page.click('#main'); await page.evaluate(() => gps.fail(1)); await wait(400); await shot('refused'); await page.click('#question >> text=OK');
-      assert.equal(await page.evaluate(() => starwalk.state.recording), null);
+      await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.recording), null));
     });
     if (kind === 'chromium') await step('works without a connection', async () => {
       await page.evaluate(() => navigator.serviceWorker.ready); await context.setOffline(true); await page.close(); await open(); await wait(500);
-      await page.click('#city'); await wait(1200); await shot('offline-city'); assert.equal(await page.evaluate(() => document.querySelector('#notice').classList.contains('is-shown')), false);
+      await page.click('#city'); await wait(1200); await shot('offline-city'); await soon(async () => assert.equal(await page.evaluate(() => document.querySelector('#notice').classList.contains('is-shown')), false));
       await context.setOffline(false);
     });
   },
   async example() {
     await step('has an example', async () => {
       const before = await page.evaluate(() => starwalk.state.walks.length); await page.click('#example'); await wait(2600); await shot('example');
-      await page.click('#main'); await wait(5000); await shot('example-walking'); await end(); await wait(4500); await shot('example-ending'); await wait(3000);
+      await page.click('#main'); await wait(5000); await shot('example-walking'); await end(); await wait(4500); await shot('example-ending'); await over(); await wait(600);
       await page.click('#city'); await wait(900); await shot('example-city'); await page.click('#whole'); await wait(1700); await shot('example-whole');
-      await page.click('#more'); await page.click('text=Close the example'); await wait(300); assert.equal(await page.evaluate(() => starwalk.state.walks.length), before);
+      await page.click('#more'); await page.click('text=Close the example'); await wait(300); await soon(async () => assert.equal(await page.evaluate(() => starwalk.state.walks.length), before));
     });
   },
   };
@@ -162,7 +165,9 @@ fs.mkdirSync(out, { recursive: true });
   };
   // With the real map only the walk itself: the rest needs made-up streets
   const chosen = only ? [only] : real ? ['walk'] : await phone('names'), started = Date.now();
-  const failed = (await Promise.allSettled(chosen.map(phone))).filter((r) => r.status === 'rejected');
+  // Safari's engine draws without a graphics chip here, so three at a time is as much as it can take. The longest go first
+  const order = ['walk', 'gap', 'example', 'trouble', 'keeping'], left = chosen.sort((a, b) => order.indexOf(a) - order.indexOf(b)), failed = [];
+  await Promise.all(Array.from({ length: kind === 'webkit' ? 3 : 5 }, async () => { while (left.length) await phone(left.shift()).catch((reason) => failed.push({ reason })); }));
   for (const { reason } of failed) console.error(reason);
   if (failed.length) process.exit(1);
   await browser.close(); server.close();
