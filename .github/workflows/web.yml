@@ -99,3 +99,18 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Red here means that the web app is online and something in it doesn't work: revert, or fix at once
+  live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1.63.0
+      - run: npm run live -- "$GITHUB_SHA"
+        env:
+          CHROME_CHANNEL: chrome

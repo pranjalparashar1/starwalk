@@ -7,7 +7,7 @@ An app that draws walks as stars, in two forms: a web app for the Home Screen (`
 
 ## Current state
 - **Web app**: `v0.3.0`, at https://pranjalparashar1.github.io/starwalk/. Not yet tried on an iPhone.
-- **iPhone app**: `v0.1.0`, the first prototype. Not yet tried on an iPhone. In the simulator its map came out black; a fix is in, not yet seen working. It doesn't have the owner's looks of 2026-12-29 yet (see below).
+- **iPhone app**: `v0.1.0`, the first prototype. Not yet tried on an iPhone. Its map came out black in the simulator at first; since commit `1fa7144` the simulator's pictures show the example city and the real streets of Paris. It doesn't have the owner's looks of 2026-12-29 yet (see below).
 - **Repo**: `https://github.com/pranjalparashar1/starwalk`, public. **No real location may ever be in it**, nor in tests, pictures or pull requests: walks show where the owner lives. Use the made-up city, or the simulator in Paris.
 - **The owner's choices** (2026-12-29, from the mockup page): dots with one four-pointed star at the end; walks light the streets near them, and the rest stays black; a ring of grain leaves the last star when a walk ends; it opens on the last day, with a button that shows or hides the city.
 
@@ -20,7 +20,7 @@ An app that draws walks as stars, in two forms: a web app for the Home Screen (`
 - **`report.js`**, "How it went" in the menu: accuracy, gaps, time off the screen, and a report to share, with meters from the first reading in place of any location.
 - **Same address as Scale and StandBy**: every storage and cache name starts with `starwalk`.
 - **Tests**: `npm run check` before every pull request, about 25 seconds: versions, `web/tests/*.test.mjs`, and `web/tests/walk.cjs`, which goes through every screen in five parts at once, each on a phone of its own (needs Playwright; pictures in `.tmp/walk/`). While working on one thing run only its part: `npm run walk -- only=gap` (or `walk`, `keeping`, `trouble`, `example`). CI runs it on pull requests and on `main`, not on a branch without one, in Safari's engine too, once on the real map over Paris, and puts the pictures in `web-screens.zip` on the test-build release.
-- **Going online**: a push to `main` that passes everything (`.github/workflows/web.yml`). Installed copies take the new version the next time they are opened, never during a walk.
+- **Going online**: a push to `main` that passes everything (`.github/workflows/web.yml`). GitHub then tries the live app itself (`npm run live`): a red "live" means revert or fix at once. Installed copies take the new version the next time they are opened, never during a walk.
 
 ### The iPhone app
 - **Getting it on the phone**: every push builds `Starwalk.ipa`, not signed, and puts it on the [test-build release](https://github.com/pranjalparashar1/starwalk/releases/tag/test-build). The owner has Windows and no Mac: Sideloadly signs it with their own Apple account and installs it over a cable. With a free account it runs for 7 days. No password, certificate or key ever goes in this repo.
@@ -67,6 +67,7 @@ None.
 ## Changelog
 Newest first.
 
+- **2026-12-30**: **The live web app is tried out after every deploy.** GitHub waits for the new version, asks for every file, and records a made-up walk on the live address (`scripts/live.mjs`).
 - **2026-12-30**: **The walk through the web app takes 24 seconds, not 85.** `web/tests/walk.cjs` goes in five parts at once. Nothing is left out: the same 16 steps and pictures. A branch with a pull request is no longer checked twice, and Chrome is no longer downloaded in CI. `npm run check` is new. Found on the way, in the test only: it handed the app 500 readings at once and closed it before all were written. It now waits for them; a phone gives about one a second.
 - **2026-12-29 (`web v0.3.0`)**: **A gap can be filled in**, when the owner asks for it: dots along the streets between the two ends, which can be taken out again. Until then it stays a gap.
 - **2026-12-29 (`web v0.2.0`)**: **Starwalk as a Home Screen web app**, for the owner's first real walk while installing the iPhone app waits. The owner: "just deploy it as a progressive web app first". With the looks they chose from the mockups, a button for the city, and a report on how each walk was recorded.
