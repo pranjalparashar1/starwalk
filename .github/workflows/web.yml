@@ -1,10 +1,11 @@
 name: Web app
 
-# Every push: the versions, the web app's tests, and a walk through all of it in Safari's engine and in Chrome's.
+# Every pull request, and again on main: the versions, the web app's tests, and a walk through all of it in Safari's
+# engine and in Chrome's. A branch without a pull request isn't checked here: run the same commands yourself.
 # From main it then goes online, at https://pranjalparashar1.github.io/starwalk/
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -40,10 +41,14 @@ jobs:
           - { browser: webkit, map: real } # a made-up walk in Paris, on OpenFreeMap's own streets
     steps:
       - uses: actions/checkout@v4
-      - run: npm install --no-save --prefix "$RUNNER_TEMP" playwright && "$RUNNER_TEMP/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      # Chrome is on GitHub's machine already; only Safari's engine has to be fetched
+      - run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP" ${{ matrix.browser == 'webkit' && 'playwright@1.63.0' || 'playwright-core@1.63.0' }}
+      - if: matrix.browser == 'webkit'
+        run: '"$RUNNER_TEMP/node_modules/.bin/playwright" install --with-deps webkit'
       - run: node web/tests/walk.cjs ${{ matrix.browser }} shots ${{ matrix.map == 'real' && 'real' || '' }}
         env:
           NODE_PATH: ${{ runner.temp }}/node_modules
+          CHROME_CHANNEL: ${{ matrix.browser == 'chromium' && 'chrome' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,7 +58,7 @@ jobs:
 
   pictures: # on the release, where a cloud session can fetch them
     needs: walk
-    if: always() && github.event_name != 'pull_request'
+    if: always() && needs.walk.result != 'cancelled'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,7 +68,7 @@ jobs:
           path: shots
       - run: |
           cd shots && zip -qr ../web-screens.zip . && cd ..
-          gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --target ${{ github.sha }} --title "Latest test build" --notes "Made by every push." || true
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --target ${{ github.event.pull_request.head.sha || github.sha }} --title "Latest test build" --notes "Made by every push." || true
           gh release upload test-build web-screens.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
