@@ -1,9 +1,10 @@
 // Goes through the whole app in a browser with made-up walks and a made-up map, and keeps a picture of each step.
-//   node web/tests/walk.cjs [chromium|webkit] [folder for the pictures] [real: use the real map, over Paris]
+//   node web/tests/walk.cjs [chromium|webkit] [folder for the pictures] [real: use the real map, over Paris] [only=gap]
+// It goes in five parts at once, each on a phone of its own (`parts` below): a new screen goes into the part it belongs to.
 const { createServer } = require('node:http');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const [kind = 'chromium', out = '/tmp/starwalk', real] = process.argv.slice(2);
-const pw = require('playwright'), web = path.join(__dirname, '..');
+const args = process.argv.slice(2), only = args.find((a) => a.startsWith('only='))?.slice(5), [kind = 'chromium', out = '/tmp/starwalk', real] = args.filter((a) => !a.startsWith('only='));
+const pw = (() => { try { return require('playwright'); } catch { return require('playwright-core'); } })(), web = path.join(__dirname, '..');
 const native = JSON.parse(fs.readFileSync(path.join(__dirname, 'native.json')));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 fs.mkdirSync(out, { recursive: true });
@@ -17,7 +18,8 @@ fs.mkdirSync(out, { recursive: true });
   }).listen(0);
   await new Promise((y) => server.once('listening', y));
   const home = `http://localhost:${server.address().port}/starwalk/`;
-  const browser = await pw[kind].launch(kind === 'chromium' ? { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : {});
+  const browser = await pw[kind].launch(kind === 'chromium' ? { channel: process.env.CHROME_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : {});
+  const phone = async (part) => {
   const context = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: real || kind !== 'chromium' ? 'block' : 'allow' });
   // (In WebKit the made-up map can't stand in for the real one once a service worker is there, so that step is Chromium's)
   const errors = [], asked = [];
@@ -36,17 +38,26 @@ fs.mkdirSync(out, { recursive: true });
     Object.defineProperty(Navigator.prototype, 'geolocation', { get: () => fake });
   });
   let page = null, n = 0;
-  const open = async () => { page = await context.newPage(); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto(home); await page.waitForFunction(() => !starwalk.state.isLoading); };
-  const shot = async (name) => page.screenshot({ path: path.join(out, `${String(++n).padStart(2, '0')}-${name}.png`) });
+  const open = async () => { page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto(home); await page.waitForFunction(() => !starwalk.state.isLoading); };
+  const shot = async (name) => page.screenshot({ path: path.join(out, `${part}-${String(++n).padStart(2, '0')}-${name}.png`) });
   const wait = (ms) => page.waitForTimeout(ms), big = () => page.textContent('#big'), small = () => page.textContent('#small');
   const walk = (name) => native.walks.find((w) => w.trouble === name).fixes.map(([t, lat, lon, a]) => (real ? [t - 1000, 48.857 + (lat - 0.4), 2.335 + (lon + 28) / Math.cos(0.8527), a] : [t - 1000, lat, lon, a]));
   const say = (list) => page.evaluate((l) => gps.say(l), list);
-  const step = async (name, act) => { await act(); console.log('ok', name); };
+  const step = async (name, act) => { try { await act(); } catch (e) { await page.screenshot({ path: path.join(out, `failed-${part}.png`) }).catch(() => {}); e.message = `${part}, "${name}": ${e.message}`; throw e; } console.log('ok', name); };
   const end = async () => { await page.click('#main'); await page.click('#main'); };
 
-  await open();
-  await step('opens empty', async () => { assert.equal(await page.isVisible('#example'), true); await wait(200); await shot('first-open'); });
+  // The app writes one reading after the other. Here 500 come at once, not one a second, so closing it has to wait for them
+  const written = (count) => page.evaluate(async (n) => {
+    const { store } = await import('./store.js');
+    for (let i = 0; i < 100; i++) { if ((await store.load()).at(-1)?.fixes.length === n) return; await new Promise((y) => setTimeout(y, 100)); }
+    throw new Error(`Never wrote all ${n} readings`);
+  }, count);
+  // A walk of today that is already there, for the parts that need one
+  const already = async ({ closed } = {}) => { await page.click('#main'); await say(none.slice(0, 500)); await wait(300); if (closed) { await written(500); await page.close(); await open(); await wait(300); } await say(none.slice(500)); await wait(300); await end(); await wait(400); await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(400); };
   const none = walk('none');
+  const parts = {
+  async walk() {
+  await step('opens empty', async () => { assert.equal(await page.isVisible('#example'), true); await wait(200); await shot('first-open'); });
   await step('records a walk', async () => {
     await page.click('#main'); await wait(150);
     assert.equal(await small(), 'Finding you');
@@ -58,7 +69,7 @@ fs.mkdirSync(out, { recursive: true });
     await page.click('#city');
   });
   await step('survives being closed in the middle', async () => {
-    await page.close(); await open(); await wait(300);
+    await written(500); await page.close(); await open(); await wait(300);
     assert.match(await page.textContent('#main'), /End walk/);
     assert.equal(await page.evaluate(() => starwalk.state.recording.fixes.length), 500);
     await say(none.slice(500)); await wait(2500);
@@ -74,7 +85,9 @@ fs.mkdirSync(out, { recursive: true });
     await page.click('#city'); await wait(900); await shot('city-hidden');
     assert.equal(await page.evaluate(() => document.querySelector('#whole').classList.contains('gone')), true);
   });
-  if (!real) {
+  },
+  async gap() {
+    await already({ closed: true });
     await step('leaves a gap where nothing was recorded', async () => {
       await page.click('#main'); await say(walk('gap')); await wait(1500); await end(); await wait(400);
       await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(1300);
@@ -94,6 +107,9 @@ fs.mkdirSync(out, { recursive: true });
       await page.click('#sheet .grab'); await wait(500); await shot('every-reading');
       await page.click('#more'); await page.click('text=How it went'); await page.click('#sheet input'); await page.click('#sheet .grab'); await wait(400);
     });
+  },
+  async keeping() {
+    await already(); await page.click('#main'); await say(walk('standing').map(([t, ...r]) => [t - 2000, ...r])); await wait(300); await end(); await wait(400); await page.touchscreen.tap(200, 400); await page.waitForFunction(() => !starwalk.state.reveal); await wait(400);
     await step('has a calendar', async () => { await page.click('#calendar'); await wait(600); await shot('calendar'); await page.click('.days .has'); await wait(2600); assert.equal(await big(), 'Today'); });
     await step('deletes, and takes it back', async () => {
       await page.click('#more'); await page.click('#menu .risky >> nth=0'); await wait(500); await shot('deleted');
@@ -117,8 +133,11 @@ fs.mkdirSync(out, { recursive: true });
       await page.click('#main'); await say(walk('standing').slice(0, 300).map(([t, ...r]) => [t - 3000, ...r])); await wait(300); await page.close(); await open(); await wait(400); await shot('still-walking');
       await page.click('#question button >> nth=1'); await wait(500); assert.equal(await page.evaluate(() => starwalk.state.walks.length), 3);
     });
+  },
+  async trouble() {
+    await already(); await page.click('#city'); await wait(1500); await page.click('#city'); await wait(300); // the squares of the city are kept from here on
     await step('says what to do without permission', async () => {
-      await wait(8000); await page.click('#main'); await page.evaluate(() => gps.fail(1)); await wait(400); await shot('refused'); await page.click('#question >> text=OK');
+      await page.click('#main'); await page.evaluate(() => gps.fail(1)); await wait(400); await shot('refused'); await page.click('#question >> text=OK');
       assert.equal(await page.evaluate(() => starwalk.state.recording), null);
     });
     if (kind === 'chromium') await step('works without a connection', async () => {
@@ -126,14 +145,26 @@ fs.mkdirSync(out, { recursive: true });
       await page.click('#city'); await wait(1200); await shot('offline-city'); assert.equal(await page.evaluate(() => document.querySelector('#notice').classList.contains('is-shown')), false);
       await context.setOffline(false);
     });
+  },
+  async example() {
     await step('has an example', async () => {
-      await page.click('#more'); await page.click('text=Open the example'); await wait(2600); await shot('example');
+      const before = await page.evaluate(() => starwalk.state.walks.length); await page.click('#example'); await wait(2600); await shot('example');
       await page.click('#main'); await wait(5000); await shot('example-walking'); await end(); await wait(4500); await shot('example-ending'); await wait(3000);
       await page.click('#city'); await wait(900); await shot('example-city'); await page.click('#whole'); await wait(1700); await shot('example-whole');
-      await page.click('#more'); await page.click('text=Close the example'); await wait(300); assert.equal(await page.evaluate(() => starwalk.state.walks.length), 3);
+      await page.click('#more'); await page.click('text=Close the example'); await wait(300); assert.equal(await page.evaluate(() => starwalk.state.walks.length), before);
     });
-  }
-  assert.deepEqual(errors.filter((e) => !/GL Driver Message/.test(e)), []);
+  },
+  };
+  if (part === 'names') return Object.keys(parts);
+  await open(); await parts[part]();
+  assert.deepEqual(errors.filter((e) => !/GL Driver Message/.test(e)), [], part);
+  await context.close();
+  };
+  // With the real map only the walk itself: the rest needs made-up streets
+  const chosen = only ? [only] : real ? ['walk'] : await phone('names'), started = Date.now();
+  const failed = (await Promise.allSettled(chosen.map(phone))).filter((r) => r.status === 'rejected');
+  for (const { reason } of failed) console.error(reason);
+  if (failed.length) process.exit(1);
   await browser.close(); server.close();
-  console.log('Every step passed in', kind);
+  console.log(`Every step passed in ${kind}, ${Math.round((Date.now() - started) / 1000)} s`);
 })().catch((e) => { console.error(e); process.exit(1); });

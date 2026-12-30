@@ -19,7 +19,7 @@ An app that draws walks as stars, in two forms: a web app for the Home Screen (`
 - **`route.js`**: "Fill in the gap", offered after a walk with one and in the menu. The shortest way along the streets, worked out on the phone, dotted, not counted in the distance but named beside it ("400 m filled in"), kept apart from the readings (a `fill` line in the walk's file) and possible to take out. Straight when no street joins the ends. A ride is not a gap.
 - **`report.js`**, "How it went" in the menu: accuracy, gaps, time off the screen, and a report to share, with meters from the first reading in place of any location.
 - **Same address as Scale and StandBy**: every storage and cache name starts with `starwalk`.
-- **Tests**: `node --test web/tests/*.test.mjs`, and `node web/tests/walk.cjs webkit|chromium <folder> [real]` goes through every screen (needs Playwright). CI runs it in Safari's engine too, once on the real map over Paris, and puts the pictures in `web-screens.zip` on the test-build release.
+- **Tests**: `npm run check` before every pull request, about 25 seconds: versions, `web/tests/*.test.mjs`, and `web/tests/walk.cjs`, which goes through every screen in five parts at once, each on a phone of its own (needs Playwright; pictures in `.tmp/walk/`). While working on one thing run only its part: `npm run walk -- only=gap` (or `walk`, `keeping`, `trouble`, `example`). CI runs it on pull requests and on `main`, not on a branch without one, in Safari's engine too, once on the real map over Paris, and puts the pictures in `web-screens.zip` on the test-build release.
 - **Going online**: a push to `main` that passes everything (`.github/workflows/web.yml`). Installed copies take the new version the next time they are opened, never during a walk.
 
 ### The iPhone app
@@ -67,6 +67,7 @@ None.
 ## Changelog
 Newest first.
 
+- **2026-12-30**: **The walk through the web app takes 24 seconds, not 85.** `web/tests/walk.cjs` goes in five parts at once. Nothing is left out: the same 16 steps and pictures. A branch with a pull request is no longer checked twice, and Chrome is no longer downloaded in CI. `npm run check` is new. Found on the way, in the test only: it handed the app 500 readings at once and closed it before all were written. It now waits for them; a phone gives about one a second.
 - **2026-12-29 (`web v0.3.0`)**: **A gap can be filled in**, when the owner asks for it: dots along the streets between the two ends, which can be taken out again. Until then it stays a gap.
 - **2026-12-29 (`web v0.2.0`)**: **Starwalk as a Home Screen web app**, for the owner's first real walk while installing the iPhone app waits. The owner: "just deploy it as a progressive web app first". With the looks they chose from the mockups, a button for the city, and a report on how each walk was recorded.
 - **2026-12-29 (`app v0.1.0`)**: **The first Starwalk.** Go for a walk with the phone locked, see it drawn as stars with an aurora when it ends, pull back to every walk on a dark city with lit streets, a calendar with each day's shape, backup, delete with Undo, and an example to play with. The owner first asked for a web app and changed that the same day: "Let's just go straight into the app."
